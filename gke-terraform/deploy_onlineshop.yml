@@ -1,0 +1,7 @@
+---
+- name: deploying Online Boutique
+  hosts: localhost
+  connection: local
+  tasks:
+    - name: Deploy Online Boutique
+      command: kubectl apply -f ./microservices-demo/release/kubernetes-manifests.yaml

@@ -1,0 +1,12 @@
+
+---
+- name: configuring kubectl to access GKE
+  hosts: localhost
+  connection: local
+  tasks:
+    - name: Get GKE cluster credentials
+      command: gcloud container clusters get-credentials shop --zone europe-west12-a --project lab2-516008
+
+    - name: Check Kubernetes connection
+      command: kubectl get nodes
+
