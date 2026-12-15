@@ -5,3 +5,5 @@
   tasks:
     - name: Deploy Online Boutique
       command: kubectl apply -f ./microservices-demo/release/kubernetes-manifests.yaml
+    - name: Disable Kubernetes load generator
+      command: kubectl scale deployment loadgenerator --replicas=0

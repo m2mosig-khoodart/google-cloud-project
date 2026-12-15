@@ -12,10 +12,9 @@ resource "google_container_node_pool" "primary_nodes" {
   name       = "my-node-pool"
   location   = "europe-west12-a"
   cluster    = google_container_cluster.primary.name
-  node_count = 1
+  node_count = 3
 
   node_config {
-    preemptible  = false
     machine_type = "e2-medium"
     disk_type = "pd-balanced"
     disk_size_gb = 60
