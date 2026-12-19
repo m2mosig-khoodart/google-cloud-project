@@ -326,64 +326,47 @@ Environment: Configuration values used to connect to other microservices.
 
 ### Automating Infrastructure and Load Generator Deployment in GCP 
 
-We installed Terraform and first tested automating the load generator container using the `kreuzwerker/docker` provider (`main.tf`):
-
-```hcl
-provider "docker" {}
-
-resource "docker_image" "loadgen" {
-  name = "loadgen:latest"
-  build {
-    context = "."
-  }
-}
-
-resource "docker_container" "loadgen" {
-  image = docker_image.loadgen.image_id
-  name  = "tutorial"
-  env = [
-    "FRONTEND_ADDR=34.17.124.206",
-    "USERS=10",
-    "RATE=1"
-  ]
-}
-```
-
-- **Problem Encountered:** Without explicitly specifying the `build { context = "." }` block, Terraform attempts to pull `loadgen:latest` from Docker Hub and fails because the image only exists locally. Furthermore, managing both remote GCE VM provisioning and inside-VM Docker deployment purely with Terraform proved cumbersome.
-- **Chosen Solution:** Split responsibilities into two tools:
-  1. **Terraform** for provisioning cloud resources (GCE VM for the load generator and GKE cluster `shop`).
-  2. **Ansible** for configuring the provisioned resources (installing/running the Dockerized load generator on the GCE VM and configuring cluster credentials).
-  
-
 #### Automating GKE Cluster Provisioning with Terraform 
 
-We also began automating the GKE cluster `shop` with Terraform so the entire environment can be created and destroyed automatically:
+The idea to use Terraform for automating load generation:
+We need to create a vm, then run the load generator container in it. And we want terraform to take care of the whole process for us. 
 
-```hcl
-resource "google_container_cluster" "primary" {
-  name               = "shop"
-  location           = "europe-west12-a"
-  initial_node_count = 0
-}
+To create a VM, we use the file provided by professors. 
+We should modify it in a way to run the container inside the VM and inject load. 
 
-resource "google_container_node_pool" "primary_nodes" {
-  name       = "my-node-pool"
-  location   = "europe-west12-a"
-  cluster    = google_container_cluster.primary.name
-  node_count = 1
+In order to automate load injection using terraform, we use the terraform tutorial for running containers: https://developer.hashicorp.com/terraform/tutorials/docker-get-started/infrastructure-as-code 
+Docker provider documentation:
+https://registry.terraform.io/providers/kreuzwerker/docker/latest/docs 
 
-  node_config {
-    preemptible  = false
-    machine_type = "e2-medium"
-    disk_type    = "pd-balanced"
-    disk_size_gb = 60
-  }
-}
-```
+To run load tests outside the GKE cluster (without consuming cluster CPU/memory), we automated the deployment of a dedicated GCE virtual machine using Terraform (External node injecting load). 
 
+// A VERIFIER 
+Design and Technical Choices 
+- Provisioning (main.tf): Terraform provisions a Debian 12 e2-small GCE VM (loadgen) connected to the default VPC network with a public IP (access_config), parameterized by project_id and frontend_ip.
+- Configuration (start.sh): Instead of configuring the VM manually, we pass a metadata_startup_script that automatically installs docker.io on boot and launches the pre-built Online Boutique loadgenerator:v0.10.7 container targeting FRONTEND_ADDR (USERS=10, RATE=1). Using the official Artifact Registry image avoids rebuilding the Docker image on the VM.
 
 ---
-## 2. Mandatory Steps 
+## 2. Advanced Steps 
+
+### Monitoring the application and the infrastructure
+
+Prometheus collects metrics by regularly reading them from a web page, in a specific format. Many programs do not provide their metrics in this format. An exporter is a small program that reads the metrics of a component and translates them for Prometheus. Grafana then displays them as graphs.
+
+Our monitoring stack uses two sources of this kind. The node exporter runs on every node and gives the resource usage of the machines, such as CPU, memory and disk. cAdvisor, which is built into the Kubernetes nodes, gives the resource usage of each container, which lets us follow each pod.
+
+These metrics show how many resources a service uses, but not what it is doing. A dedicated exporter gives more specific information. For example, a Redis exporter would show the number of commands per second handled by the database that stores the shopping carts.
+
+cAdvisor (Container Advisor) provides container users an understanding of the resource usage and performance characteristics of their running containers. It is a running daemon that collects, aggregates, processes, and exports information about running containers.
+(ref: https://github.com/google/cadvisor)
+
+![image](/google-cloud-project/Images/IMG3-load-generator.png)
+
+![image](/google-cloud-project/Images/IMG4-load-generator.png)
+
+
+### Performance evaluation
+
+### Canary releases
 
 Once the Terraform + Ansible automation is finalized
 

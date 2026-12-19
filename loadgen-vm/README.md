@@ -1,3 +1,15 @@
-terraform apply -var project_id=lab2-516008 -var frontend_ip=34.17.41.238
 
-terraform apply -var project_id=cloud-comp-lab -var frontend_ip=34.17.41.238
+kubectl get service frontend-external => get external IP
+
+To deploy the load generator VM targeting the GKE `frontend-external` IP:
+
+```sh
+terraform init
+terraform apply -var project_id=<PROJECT_ID> -var frontend_ip=<FRONTEND_EXTERNAL_IP>
+```
+
+To free GCP resources immediately after testing:
+
+```sh
+terraform destroy -var project_id=<PROJECT_ID> -var frontend_ip=<FRONTEND_EXTERNAL_IP>
+```
