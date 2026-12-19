@@ -6,6 +6,7 @@
   tasks:
     - name: Get GKE cluster credentials
       command: gcloud container clusters get-credentials shop --zone europe-west12-a --project {{ project_id }}
+    # project ID is hardcoded here. Need to change it accordingly to be able to deploy the cluster
 
     - name: Check Kubernetes connection
       command: kubectl get nodes
