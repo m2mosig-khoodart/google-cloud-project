@@ -19,7 +19,7 @@ terraform apply
 After the cluster has been created, run the Ansible playbook to retrieve the cluster credentials and configure `kubectl`:
 
 ```bash
-ansible-playbook kube_conf.yml
+ansible-playbook kube_conf.yml -e project_id=[PROJECT_ID]
 ```
 
 Check that the cluster is accessible:
