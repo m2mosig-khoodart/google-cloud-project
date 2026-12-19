@@ -92,4 +92,305 @@ To check if kubernetes really applied the changes, we check with:
 kubectl describe deployment [adservice / recomendationservice]
 
 Output for ad:
+```text
+...
+    Limits:
+      cpu:     300m
+      memory:  300Mi
+    Requests:
+      cpu:      100m
+      memory:   180Mi
+    Liveness:   grpc <pod>:9555  delay=20s timeout=1s period=15s #success=1 #failure=3
+    Readiness:  grpc <pod>:9555  delay=20s timeout=1s period=15s #success=1 #failure=3
+    Environment:
+      PORT:        9555
+...
+```
 
+Output for recommendation:
+```text
+...
+    Limits:
+      cpu:     200m
+      memory:  450Mi
+    Requests:
+      cpu:      50m
+      memory:   220Mi
+    Liveness:   grpc <pod>:8080  delay=0s timeout=1s period=5s #success=1 #failure=3
+    Readiness:  grpc <pod>:8080  delay=0s timeout=1s period=5s #success=1 #failure=3
+    Environment:
+      PORT:                          8080
+...
+```
+
+#### Analyzing the Provided Configuration (`frontend.yaml`)
+
+Frontend service:
+What it does (taken from explanation given in git repo):
+“Exposes an HTTP server to serve the website. Does not require signup/login and generates session IDs for all users automatically.” 
+Also based on the schema, it communicates with 7 other services. 
+
+The whole frontend yaml : 
+
+
+khademloukimia@cloudshell:~/microservices-demo/kustomize/base (lab2-516008)$ cat frontend.yaml 
+
+
+apiVersion: apps/v1
+kind: Deployment /
+metadata:
+  name: frontend //deployment name 
+  labels:
+    app: frontend
+spec:
+  selector: 
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+      annotations: // this part does health probing. 
+        sidecar.istio.io/rewriteAppHTTPProbers: "true"
+    spec:
+      serviceAccountName: frontend // explained at the end
+      securityContext: //configuration de sécurité 
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers: 
+        - name: server // the name of the container is server, explained at the end
+          securityContext:
+            allowPrivilegeEscalation: false //prevents the child to have more privilege than its parent
+            capabilities:
+              drop:
+                - ALL
+            privileged: false
+            readOnlyRootFilesystem: true // read-only access to the fs , frontend should not write files
+          image: us-central1-docker.pkg.dev/google-samples/microservices-demo/frontend:v0.10.4
+          ports:
+          - containerPort: 8080 // http localhost
+          readinessProbe: // probes to check if the service is ready to receive traffic
+            initialDelaySeconds: 10
+            httpGet:
+              path: "/_healthz"
+              port: 8080
+              httpHeaders:
+              - name: "Cookie"
+                value: "shop_session-id=x-readiness-probe"
+          livenessProbe: // probes to check if the service is up
+            initialDelaySeconds: 10
+            httpGet:
+              path: "/_healthz"
+              port: 8080
+              httpHeaders:
+              - name: "Cookie"
+                value: "shop_session-id=x-liveness-probe"
+          env:
+          - name: PORT
+            value: "8080"
+//These are the services frontend communicates with (the last one must be some service that is not implemented in our version)
+          - name: PRODUCT_CATALOG_SERVICE_ADDR
+            value: "productcatalogservice:3550"
+          - name: CURRENCY_SERVICE_ADDR
+            value: "currencyservice:7000"
+          - name: CART_SERVICE_ADDR
+            value: "cartservice:7070"
+          - name: RECOMMENDATION_SERVICE_ADDR
+            value: "recommendationservice:8080"
+          - name: SHIPPING_SERVICE_ADDR
+            value: "shippingservice:50051"
+          - name: CHECKOUT_SERVICE_ADDR
+            value: "checkoutservice:5050"
+          - name: AD_SERVICE_ADDR
+            value: "adservice:9555"
+          - name: SHOPPING_ASSISTANT_SERVICE_ADDR //bro what is this one?? 
+            value: "shoppingassistantservice:80"
+
+          # # ENV_PLATFORM: One of: local, gcp, aws, azure, onprem, alibaba
+          # # When not set, defaults to "local" unless running in GKE, otherwies auto-sets to gcp
+          # - name: ENV_PLATFORM
+          #   value: "aws"
+          - name: ENABLE_PROFILER
+            value: "0"
+          # - name: CYMBAL_BRANDING
+          #   value: "true"
+          # - name: ENABLE_ASSISTANT
+          #   value: "true"
+          # - name: FRONTEND_MESSAGE
+          #   value: "Replace this with a message you want to display on all pages."
+          # As part of an optional Google Cloud demo, you can run an optional microservice called the "packaging service".
+          # - name: PACKAGING_SERVICE_URL
+          #   value: "" # This value would look like "http://123.123.123"
+
+          resources: // obviously about resource allocation for the service
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+spec:
+  type: ClusterIP // Exposes the Service on a cluster-internal IP. Choosing this value makes the Service only reachable from within the cluster.  (taken from official k8s doc: https://kubernetes.io/docs/concepts/services-networking/service/#loadbalancer )
+  selector:
+    app: frontend
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+---
+apiVersion: v1
+kind: Service 
+metadata:
+  name: frontend-external 
+  labels:
+    app: frontend
+spec:
+  type: LoadBalancer //Exposes the Service externally using an external load balancer. (taken from official k8s doc: https://kubernetes.io/docs/concepts/services-networking/service/#loadbalancer )
+  selector:
+    app: frontend
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+---
+apiVersion: v1 
+kind: ServiceAccount //A service account is a type of non-human account that, in Kubernetes, provides a distinct identity in a Kubernetes cluster. (taken from official k8s doc: https://kubernetes.io/docs/concepts/security/service-accounts/ )
+metadata:
+  name: frontend
+
+What we have:
+- Deployment
+- Pod config
+- Containers
+- Health checks
+- Services 
+
+Using describe pod command, we can see information about the container of frontend service, “server”:
+
+```text
+$ kubectl describe pod frontend
+...
+  server:
+    Container ID:   containerd://e7072c4c902ff230a1b2a6e9ee09129b0dc8e94682eaebc9f87fceeefe619170
+    Image:          us-central1-docker.pkg.dev/google-samples/microservices-demo/frontend:v0.10.4
+    Image ID:       us-central1-docker.pkg.dev/google-samples/microservices-demo/frontend@sha256:4ed23083391deed59d3dab4a3c72d6c49120f6100f45593b87a537dc094397cd
+    Port:           8080/TCP
+    Host Port:      0/TCP
+    State:          Running
+      Started:      Sat, 19 Dec 2026 13:41:37 +0000
+    Ready:          True
+    Restart Count:  0
+    Limits:
+      cpu:     200m
+      memory:  128Mi
+    Requests:
+      cpu:      100m
+      memory:   64Mi
+    Liveness:   http-get http://:8080/_healthz delay=10s timeout=1s period=10s #success=1 #failure=3
+    Readiness:  http-get http://:8080/_healthz delay=10s timeout=1s period=10s #success=1 #failure=3
+    Environment:
+      PORT:                             8080
+      PRODUCT_CATALOG_SERVICE_ADDR:     productcatalogservice:3550
+      CURRENCY_SERVICE_ADDR:            currencyservice:7000
+      CART_SERVICE_ADDR:                cartservice:7070
+      RECOMMENDATION_SERVICE_ADDR:      recommendationservice:8080
+      SHIPPING_SERVICE_ADDR:            shippingservice:50051
+      CHECKOUT_SERVICE_ADDR:            checkoutservice:5050
+      AD_SERVICE_ADDR:                  adservice:9555
+      SHOPPING_ASSISTANT_SERVICE_ADDR:  shoppingassistantservice:80
+      ENABLE_PROFILER:                  0
+...
+```
+
+Container ID: Unique identifier of the running container.
+Image: Docker image used to create the container.
+Port: Container listens on port 8080.
+State: Running: Container is currently running.
+Ready: True: It's ready to receive traffic.
+Restart Count: 0: It hasn't restarted.
+Limits / Requests: CPU and memory resources assigned to the container.
+Liveness: Checks whether the container is still healthy.
+Readiness: Checks whether the container can receive traffic.
+Environment: Configuration values used to connect to other microservices.
+
+---
+
+### Automating Infrastructure and Load Generator Deployment in GCP 
+
+We installed Terraform and first tested automating the load generator container using the `kreuzwerker/docker` provider (`main.tf`):
+
+```hcl
+provider "docker" {}
+
+resource "docker_image" "loadgen" {
+  name = "loadgen:latest"
+  build {
+    context = "."
+  }
+}
+
+resource "docker_container" "loadgen" {
+  image = docker_image.loadgen.image_id
+  name  = "tutorial"
+  env = [
+    "FRONTEND_ADDR=34.17.124.206",
+    "USERS=10",
+    "RATE=1"
+  ]
+}
+```
+
+- **Problem Encountered:** Without explicitly specifying the `build { context = "." }` block, Terraform attempts to pull `loadgen:latest` from Docker Hub and fails because the image only exists locally. Furthermore, managing both remote GCE VM provisioning and inside-VM Docker deployment purely with Terraform proved cumbersome.
+- **Chosen Solution:** Split responsibilities into two tools:
+  1. **Terraform** for provisioning cloud resources (GCE VM for the load generator and GKE cluster `shop`).
+  2. **Ansible** for configuring the provisioned resources (installing/running the Dockerized load generator on the GCE VM and configuring cluster credentials).
+  
+
+#### Automating GKE Cluster Provisioning with Terraform 
+
+We also began automating the GKE cluster `shop` with Terraform so the entire environment can be created and destroyed automatically:
+
+```hcl
+resource "google_container_cluster" "primary" {
+  name               = "shop"
+  location           = "europe-west12-a"
+  initial_node_count = 0
+}
+
+resource "google_container_node_pool" "primary_nodes" {
+  name       = "my-node-pool"
+  location   = "europe-west12-a"
+  cluster    = google_container_cluster.primary.name
+  node_count = 1
+
+  node_config {
+    preemptible  = false
+    machine_type = "e2-medium"
+    disk_type    = "pd-balanced"
+    disk_size_gb = 60
+  }
+}
+```
+
+
+---
+## 2. Mandatory Steps 
+
+Once the Terraform + Ansible automation is finalized
+
+## 3. Bonus Steps 
+
+### Monitoring the application and the infrastructure
+
+### Performance evaluation
+
+### Review of recent publications 
