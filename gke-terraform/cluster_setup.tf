@@ -1,3 +1,10 @@
+variable "project_id" {}
+
+provider "google" {
+  project = var.project_id
+}
+
+
 resource "google_container_cluster" "primary" {
   name     = "shop"
   location = "europe-west12-a"
@@ -18,6 +25,23 @@ resource "google_container_node_pool" "primary_nodes" {
     machine_type = "e2-medium"
     disk_type = "pd-balanced"
     disk_size_gb = 60
+  }
+}
+
+
+resource "terraform_data" "deploy" {
+  depends_on = [google_container_node_pool.primary_nodes] #FOUND IT!!! "DEPENDS ON MEANS IT WAITS FOR THE NODE TO BE READYYY
+
+  provisioner "local-exec" {
+    command = "ansible-playbook kube_conf.yml -e project_id=${var.project_id}"
+  }
+
+  provisioner "local-exec" {
+    command = "ansible-playbook deploy_onlineshop.yml"
+  }
+
+  provisioner "local-exec" {
+    command = "ansible-playbook deploy_monitoring.yml"
   }
 }
 
