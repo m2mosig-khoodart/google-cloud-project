@@ -22,5 +22,5 @@ resource "google_compute_instance" "loadgen" {
     access_config {}
   }
 
-  metadata_startup_script = file("start.sh", {ip = var.var.frontend_ip })
+  metadata_startup_script = templatefile("start.sh", { ip = var.frontend_ip })
 }
