@@ -1,9 +1,13 @@
 ---
-- name: deploying Online Boutique
+- name: Deploying Online Boutique
   hosts: localhost
   connection: local
   tasks:
-    - name: Deploy Online Boutique
-      command: kubectl apply -f ./microservices-demo/release/kubernetes-manifests.yaml
-    - name: Disable Kubernetes load generator
-      command: kubectl scale deployment loadgenerator --replicas=0
+    - name: Copy custom kustomization.yaml into microservices-demo/kustomize
+      ansible.builtin.copy:
+        src: ./custom_kustomization.yaml
+        dest: ./microservices-demo/kustomize/kustomization.yaml
+        mode: "0644"
+
+    - name: Deploy Online Boutique with Kustomize
+      ansible.builtin.command: kubectl apply -k ./microservices-demo/kustomize

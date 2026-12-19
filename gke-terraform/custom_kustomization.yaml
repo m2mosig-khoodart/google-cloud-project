@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - base
+
+patches:
+  # 1. Stop deploying loadgenerator
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: loadgenerator
+
+  # 2. Half CPU request for adservice (200m -> 100m)
+  - target:
+      kind: Deployment
+      name: adservice
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 100m
+
+  # 3. Half CPU request for recommendationservice (100m -> 50m)
+  - target:
+      kind: Deployment
+      name: recommendationservice
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 50m
