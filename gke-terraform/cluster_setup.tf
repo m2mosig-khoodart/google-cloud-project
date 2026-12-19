@@ -41,7 +41,7 @@ resource "terraform_data" "deploy" {
   }
 
   provisioner "local-exec" {
-    command = "ansible-playbook deploy_monitoring.yml"
+    command = "ansible-playbook monit/deploy_monit.yml"
   }
 }
 
