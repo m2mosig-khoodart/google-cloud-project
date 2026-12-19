@@ -346,8 +346,9 @@ Design and Technical Choices
 - Configuration (start.sh): Instead of configuring the VM manually, we pass a metadata_startup_script that automatically installs docker.io on boot and launches the pre-built Online Boutique loadgenerator:v0.10.7 container targeting FRONTEND_ADDR (USERS=10, RATE=1). Using the official Artifact Registry image avoids rebuilding the Docker image on the VM.
 
 ---
-## 2. Advanced Steps 
+## 2. Advanced Steps
 
+# TO DO => A VERIFIER report struct 
 ### Monitoring the application and the infrastructure
 
 Prometheus collects metrics by regularly reading them from a web page, in a specific format. Many programs do not provide their metrics in this format. An exporter is a small program that reads the metrics of a component and translates them for Prometheus. Grafana then displays them as graphs.
@@ -366,14 +367,40 @@ cAdvisor (Container Advisor) provides container users an understanding of the re
 
 ### Performance evaluation
 
+# TO DO
+You should specify the methodology you will follow for running your performance evaluation. This includes:
+
+    Defining the parameters of Locust to increase the number of clients sending requests in parallel.
+    Considering creating multiple Locust instances to avoid being limited by the performance of the VM on which the load generator is running.
+
+Your report should include graphs that present the main results you obtain, and an analysis of these results.
+
+    Note that Locust allows you to collect the results of your experiments in a CSV file, for later analysis.
+
 ### Canary releases
 
-Once the Terraform + Ansible automation is finalized
+# TO DO 
+For this part, the first thing you have to do is modifying the code of the microservice to create a new version (v2). For simplicity, you can keep the code very similar to the one of the first version and simply modify a text string or value displayed to the end user (so that the change of version can be easily noticed when testing).
+
+Then, you are asked to implement and test the following steps:
+
+    Deploy the new version v2 so that it co-exists with the initial version v1 and modify the configuration to have 25% of the requests sent to v2.
+        Describe in your report the methodology you use to check that the traffic is split correctly between v1 and v2. Note that the Kiali tool might be useful for this purpose.
+    Extend your approach to be able to fully switch to v2 (and disable v1, once v2 has been successfully validated) without disrupting the applications (and the in-flight requests).
+
+Suggestions to further extend the work on canary releases are described here.
 
 ## 3. Bonus Steps 
 
 ### Monitoring the application and the infrastructure
 
+Collecting more specific metrics
+
+Raising alerts
+
 ### Performance evaluation
 
+Identifying bottlenecks
+
 ### Review of recent publications 
+
