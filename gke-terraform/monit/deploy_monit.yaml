@@ -4,4 +4,8 @@
   connection: local
   tasks:
     - name: Install the monitoring with Helm
-      command: helm upgrade --install monitoring kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --namespace monitoring --create-namespace --set grafana.service.type=LoadBalancer #i am setting the type to LB so theat we can see the web itf 
+      command: helm upgrade --install monitoring kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --namespace monitoring --create-namespace --set grafana.service.type=LoadBalancer #i am setting the type to LB so theat we can see the web itf
+
+    # reads the metrics of redis-cart and gives them to prom (the exporter of redis)
+    - name: Install the Redis exporter
+      command: helm upgrade --install redis-exporter prometheus-redis-exporter --repo https://prometheus-community.github.io/helm-charts --namespace monitoring --set redisAddress=redis://redis-cart.default:6379 --set serviceMonitor.enabled=true --set serviceMonitor.labels.release=monitoring 
