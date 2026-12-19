@@ -11,7 +11,7 @@ From the `gke-terraform` directory, run:
 ```bash
 terraform init
 terraform plan
-terraform apply
+terraform apply -var project_id=[PROJECT_ID]
 ```
 
 ## 2. Configure kubectl
