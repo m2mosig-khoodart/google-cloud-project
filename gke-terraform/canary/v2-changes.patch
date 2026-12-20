@@ -1,0 +1,104 @@
+diff --git a/kustomize/kustomization.yaml b/kustomize/kustomization.yaml
+index c89a816..960494e 100644
+--- a/kustomize/kustomization.yaml
++++ b/kustomize/kustomization.yaml
+@@ -1,34 +1,32 @@
+-# Copyright 2022 Google LLC
+-#
+-# Licensed under the Apache License, Version 2.0 (the "License");
+-# you may not use this file except in compliance with the License.
+-# You may obtain a copy of the License at
+-#
+-#      http://www.apache.org/licenses/LICENSE-2.0
+-#
+-# Unless required by applicable law or agreed to in writing, software
+-# distributed under the License is distributed on an "AS IS" BASIS,
+-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-# See the License for the specific language governing permissions and
+-# limitations under the License.
+-
+ apiVersion: kustomize.config.k8s.io/v1beta1
+ kind: Kustomization
++
+ resources:
+-- base
+-components:
+-# - components/cymbal-branding
+-# - components/google-cloud-operations
+-# - components/memorystore
+-# - components/network-policies
+-# - components/non-public-frontend
+-# - components/service-accounts
+-# - components/alloydb
+-# - components/single-shared-session
+-# - components/spanner
+-# - components/service-mesh-istio
+-# - components/without-loadgenerator
+-# These must be run last and in this order
+-# - components/container-images-tag
+-# - components/container-images-tag-suffix
+-# - components/container-images-registry
++  - base
++
++patches:
++  # 1. Stop deploying loadgenerator
++  - patch: |-
++      $patch: delete
++      apiVersion: apps/v1
++      kind: Deployment
++      metadata:
++        name: loadgenerator
++
++  # 2. Half CPU request for adservice (200m -> 100m)
++  - target:
++      kind: Deployment
++      name: adservice
++    patch: |-
++      - op: replace
++        path: /spec/template/spec/containers/0/resources/requests/cpu
++        value: 100m
++
++  # 3. Half CPU request for recommendationservice (100m -> 50m)
++  - target:
++      kind: Deployment
++      name: recommendationservice
++    patch: |-
++      - op: replace
++        path: /spec/template/spec/containers/0/resources/requests/cpu
++        value: 50m
+\ No newline at end of file
+diff --git a/src/frontend/Dockerfile b/src/frontend/Dockerfile
+index beb56cd..b351ec4 100644
+--- a/src/frontend/Dockerfile
++++ b/src/frontend/Dockerfile
+@@ -1,3 +1,4 @@
++ARG BUILDPLATFORM=linux/amd64
+ # Copyright 2020 Google LLC
+ #
+ # Licensed under the Apache License, Version 2.0 (the "License");
+diff --git a/src/frontend/templates/footer.html b/src/frontend/templates/footer.html
+index 8e03b95..c854c76 100644
+--- a/src/frontend/templates/footer.html
++++ b/src/frontend/templates/footer.html
+@@ -19,7 +19,7 @@
+ <footer class="py-5">
+     <div class="footer-top">
+         <div class="container footer-social">
+-            <p class="footer-text">This website is hosted for demo purposes only. It is not an actual shop. This is not a Google product.</p>
++            <p class="footer-text">We are changing here, we love WATERMELON. byebye..</p>
+             <p class="footer-text">© 2020-{{ .currentYear }} Google LLC (<a href="https://github.com/GoogleCloudPlatform/microservices-demo">Source Code</a>)</p>
+             <p class="footer-text">
+                 <small>
+diff --git a/src/frontend/templates/header.html b/src/frontend/templates/header.html
+index 21777c4..178f3ba 100644
+--- a/src/frontend/templates/header.html
++++ b/src/frontend/templates/header.html
+@@ -26,7 +26,7 @@
+         {{ if $.is_cymbal_brand }}
+         Cymbal Shops
+         {{ else }}
+-        Online Boutique
++        I WANT WATERMELON O_O 
+         {{ end }}
+     </title>
+     <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.1/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-WskhaSGFgHYWDcbwN70/dfYBj47jz9qbsMId/iRN3ewGhXQFZCSftd1LZCfmhktB"

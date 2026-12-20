@@ -1,3 +1,6 @@
+to see if the internal loadgenerator is not running (to make sure):
+kubectl get deployment loadgenerator
+
 
 kubectl get service frontend-external => get external IP
 

@@ -1,0 +1,19 @@
+---
+- name: deploying Istio
+  hosts: localhost
+  connection: local
+  tasks:
+    # Istio's types (VirtualService, DestinationRule, ...)
+    - name: Install the Istio base chart
+      command: helm upgrade --install istio-base {{ lookup("env","HOME") }}/istio/manifests/charts/base --namespace istio-system --create-namespace --set defaultRevision=default
+
+    # the control plane; its default requests (500m CPU, 2Gi memory) don't fit our nodes
+    - name: Install istiod
+      command: helm upgrade --install istiod {{ lookup("env","HOME") }}/istio/manifests/charts/istio-control/istio-discovery --namespace istio-system --set resources.requests.cpu=100m --set resources.requests.memory=512Mi --wait
+
+    # add a sidecar proxy to every pod of the shop
+    - name: Enable sidecar injection
+      command: kubectl label namespace default istio-injection=enabled --overwrite
+
+    - name: Restart the shop so that the pods get their sidecar
+      command: kubectl rollout restart deployment -n default

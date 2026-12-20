@@ -2,3 +2,4 @@ gke-terraform/terraform
 .terraform/
 *.tfstate
 *.tfstate.*
+*.swp

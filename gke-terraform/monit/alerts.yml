@@ -1,0 +1,18 @@
+additionalPrometheusRulesMap:
+  shop-alerts:
+    groups:
+    - name: shop
+      rules:
+      # Redis does not answer
+      - alert: RedisDEADBRO
+        expr: redis_up == 0 # this is explained in prometheus doc (kimia note : put the ref of this part in the report bro)
+        for: 1m
+
+      # a pod uses more than 80% of its cpu limit
+      - alert: highCPU                 
+        expr: sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="default", container!=""}[2m])) / sum by (pod) (kube_pod_container_resource_limits{namespace="default", resource="cpu"}) > 0.8
+        for: 1m
+                                                                                              # a pod uses more than 80% of its memory limit # update : i put it to 0% because it does not reach 80
+      - alert: HighMem
+        expr: sum by (pod) (container_memory_working_set_bytes{namespace="default", container!=""}) / sum by (pod) (kube_pod_container_resource_limits{namespace="default", resource="memory"}) > 0.4
+        for: 1m
