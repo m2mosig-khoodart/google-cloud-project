@@ -1,0 +1,24 @@
+---
+- name: building productcatalog v2
+  hosts: localhost
+  connection: local
+  tasks:
+    # our v2: change a product name shown to the user
+    - name: Change a product name
+      command: sed -i 's/"name": "Sunglasses"/"name": "Watermelon Sunglasses"/' products.json
+      args:
+        chdir: "{{ playbook_dir }}/../microservices-demo/src/productcatalogservice"
+
+    - name: Create the image repository
+      shell: gcloud artifacts repositories create shop --repository-format=docker --location=europe-west12 --project {{ project_id }} || echo "already exists"
+
+    - name: Allow Docker to push to the repository
+      command: gcloud auth configure-docker europe-west12-docker.pkg.dev --quiet
+
+    - name: Build the v2 image
+      command: docker build -t europe-west12-docker.pkg.dev/{{ project_id }}/shop/productcatalog_v2 .
+      args:
+        chdir: "{{ playbook_dir }}/../microservices-demo/src/productcatalogservice"
+
+    - name: Push the v2 image
+      command: docker push europe-west12-docker.pkg.dev/{{ project_id }}/shop/productcatalog_v2
