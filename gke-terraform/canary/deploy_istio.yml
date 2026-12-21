@@ -1,0 +1,24 @@
+#new version because for some reason we can not install istio with helm
+
+
+
+---
+- name: deploying Istio
+  hosts: localhost
+  connection: local
+  tasks:
+    # like the tutorial's install_istio.sh: download Istio (it contains istioctl)
+    - name: Download Istio
+      shell: cd ~ && curl -L https://istio.io/downloadIstio | sh - && ln -s ~/istio-*/ ~/istio
+      args:
+        creates: "{{ lookup('env','HOME') }}/istio"
+
+    # istiod's default requests (500m CPU, 2Gi) don't fit our nodes, so we lower them
+    - name: Install Istio with istioctl 
+      command: "{{ lookup('env','HOME') }}/istio/bin/istioctl install --set profile=default --set values.pilot.resources.requests.cpu=100m --set values.pilot.resources.requests.memory=512Mi --set values.global.proxy.resources.requests.cpu=10m --set values.global.proxy.resources.requests.memory=40Mi -y"
+    # add a sidecar proxy to every pod of the shop (like the tutorial's script)
+    - name: Enable sidecar injection
+      command: kubectl label namespace default istio-injection=enabled --overwrite
+
+    - name: Restart the shop so that the pods get their sidecar
+      command: kubectl rollout restart deployment -n default

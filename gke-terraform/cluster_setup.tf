@@ -39,8 +39,8 @@ resource "terraform_data" "deploy" {
   provisioner "local-exec" {
     command = "ansible-playbook deploy_onlineshop.yml"
   }
-
-  provisioner "local-exec" {
+#we keep canary outside the deployment because we onmly need it if we want to release a new version.
+  provisioner "local-exec" { #added in canary step, to install istio
     command = "ansible-playbook monit/deploy_monit.yml"
   }
 }

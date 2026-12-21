@@ -1,0 +1,19 @@
+---
+
+- import_playbook: deploy_istio.yml
+- name: canary release of productcatalogservice
+  hosts: localhost
+  connection: local
+  tasks:
+    - name: Label the current version as v1
+      command: kubectl patch deployments/productcatalogservice -p '{"spec":{"template":{"metadata":{"labels":{"version":"v1"}}}}}'
+
+
+    - name: Create the DestinationRule
+      command: kubectl apply -f destinationrule.yaml
+
+    - name: Deploy productcatalog v2
+      command: kubectl apply -f productcatalog-v2.yaml
+
+    - name: Split the traffic 75/25
+      command: kubectl apply -f vs-split-traffic.yaml

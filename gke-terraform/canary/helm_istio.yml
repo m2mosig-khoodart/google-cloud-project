@@ -1,0 +1,21 @@
+---
+- name: deploying Istio
+  hosts: localhost
+  connection: local
+  tasks: #does not work with normal intall bc it already exists, faut utiliser upgrade --install
+
+    - name: Add the Istio Helm repo
+      command: helm repo add istio https://istio-release.storage.googleapis.com/charts
+
+    - name: Install Istio with helm
+      command: helm upgrade --install istio-base istio/base -n istio-system --set defaultRevision=default --create-namespace
+
+    - name: intall istio discovery chart #( i dunno what this is but the tuto says it should be installed so we try it)
+      # command: helm install istiod istio/istiod -n istio-system --wait
+      command: helm upgrade --install istiod istio/istiod -n istio-system --set resources.requests.cpu=100m --set resources.requests.memory=512Mi --wait
+      # add a sidecar proxy to every pod of the shop (to split the traffic, based on the tuto in github)
+    - name: Enable sidecar injection
+      command: kubectl label namespace default istio-injection=enabled --overwrite
+
+    - name: Restart the shop so that the pods get their sidecar
+      command: kubectl rollout restart deployment -n default
