@@ -21,4 +21,4 @@
       command: helm upgrade -i flagger-loadtester flagger/loadtester --namespace default --wait
 
     - name: Create the Canary
-      command: kubectl apply -f flagger/productcatalog-canary.yaml
+      shell: kubectl apply -f ~/google-cloud-project/gke-terraform/flagger/productcatalog-canary.yaml

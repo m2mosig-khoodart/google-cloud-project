@@ -133,7 +133,7 @@ Also based on the schema, it communicates with 7 other services.
 The whole frontend yaml : 
 
 
-khademloukimia@cloudshell:~/microservices-demo/kustomize/base (lab2-516008)$ cat frontend.yaml 
+```khademloukimia@cloudshell:~/microservices-demo/kustomize/base (lab2-516008)$ cat frontend.yaml 
 
 
 apiVersion: apps/v1
@@ -266,6 +266,7 @@ apiVersion: v1
 kind: ServiceAccount //A service account is a type of non-human account that, in Kubernetes, provides a distinct identity in a Kubernetes cluster. (taken from official k8s doc: https://kubernetes.io/docs/concepts/security/service-accounts/ )
 metadata:
   name: frontend
+```
 
 What we have:
 - Deployment
@@ -311,16 +312,16 @@ $ kubectl describe pod frontend
 ...
 ```
 
-Container ID: Unique identifier of the running container.
-Image: Docker image used to create the container.
-Port: Container listens on port 8080.
-State: Running: Container is currently running.
-Ready: True: It's ready to receive traffic.
-Restart Count: 0: It hasn't restarted.
-Limits / Requests: CPU and memory resources assigned to the container.
-Liveness: Checks whether the container is still healthy.
-Readiness: Checks whether the container can receive traffic.
-Environment: Configuration values used to connect to other microservices.
+- Container ID: Unique identifier of the running container.
+- Image: Docker image used to create the container.
+- Port: Container listens on port 8080.
+- State: Running: Container is currently running.
+- Ready: True: It's ready to receive traffic.
+- Restart Count: 0: It hasn't restarted.
+- Limits / Requests: CPU and memory resources assigned to the container.
+- Liveness: Checks whether the container is still healthy.
+- Readiness: Checks whether the container can receive traffic.
+- Environment: Configuration values used to connect to other microservices.
 
 ---
 
@@ -340,7 +341,7 @@ https://registry.terraform.io/providers/kreuzwerker/docker/latest/docs
 
 To run load tests outside the GKE cluster (without consuming cluster CPU/memory), we automated the deployment of a dedicated GCE virtual machine using Terraform (External node injecting load). 
 
-// A VERIFIER 
+// TO DO: VERIFY 
 Design and Technical Choices 
 - Provisioning (main.tf): Terraform provisions a Debian 12 e2-small GCE VM (loadgen) connected to the default VPC network with a public IP (access_config), parameterized by project_id and frontend_ip.
 - Configuration (start.sh): Instead of configuring the VM manually, we pass a metadata_startup_script that automatically installs docker.io on boot and launches the pre-built Online Boutique loadgenerator:v0.10.7 container targeting FRONTEND_ADDR (USERS=10, RATE=1). Using the official Artifact Registry image avoids rebuilding the Docker image on the VM.
@@ -364,7 +365,6 @@ cAdvisor (Container Advisor) provides container users an understanding of the re
 
 ![image](/google-cloud-project/Images/IMG4-load-generator.png)
 
-
 ### Performance evaluation
 
 # TO DO
@@ -381,16 +381,33 @@ Your report should include graphs that present the main results you obtain, and 
 
 ### Canary releases
 
-# TO DO 
-For this part, the first thing you have to do is modifying the code of the microservice to create a new version (v2). For simplicity, you can keep the code very similar to the one of the first version and simply modify a text string or value displayed to the end user (so that the change of version can be easily noticed when testing).
+What we aim to do in this part:
+1. Deploy v1 and v2 simultaneously, with 25% of requests going to v2.
+2. Explain and demonstrate how we verified the traffic distribution.
+3. Switch completely to v2, disable v1, and ensure no application disruption.
 
-Then, you are asked to implement and test the following steps:
+Making a new version: 
+We choose to change frontend as we already studied it in more depth than other services. Also we can see if the change applies from the web interface. 
 
-    Deploy the new version v2 so that it co-exists with the initial version v1 and modify the configuration to have 25% of the requests sent to v2.
-        Describe in your report the methodology you use to check that the traffic is split correctly between v1 and v2. Note that the Kiali tool might be useful for this purpose.
-    Extend your approach to be able to fully switch to v2 (and disable v1, once v2 has been successfully validated) without disrupting the applications (and the in-flight requests).
+We just change the header (it is easy, just html code). 
+Then, we need to rebuild the image of frontend, and deploy frontend again with the new version (which happens to be forntend_v4 because of some issues we lost v2 and v3)
+Going back and forth between deployment versions, we found this beautiful kubectl command “rollout” , which made it easy to change the images.
 
-Suggestions to further extend the work on canary releases are described here.
+Canary release:
+We want to have ¼ of requests to the new and ¾ of requests to v1.
+First problem: istio is not being installed. It asks for too much resource, we dont have enough:
+Events:
+  Type     Reason             Age                   From                Message
+  ----     ------             ----                  ----                -------
+  Normal   NotTriggerScaleUp  2m5s (x32 over 7m6s)  cluster-autoscaler  Pod didn't trigge
+r scale-up:
+  Warning  FailedScheduling   109s (x3 over 7m6s)   default-scheduler   0/4 nodes are ava
+ilable: 4 Insufficient cpu, 4 Insufficient memory. no new claims to deallocate, preemptio
+n: 0/4 nodes are available: 4 No preemption victims found for incoming pod.
+
+We need to decrease resources. After a long search, we found out about helm customization: https://istio.io/latest/docs/setup/install/helm/ 
+
+// TO DO: insert kiali image showing the 25-75 % of loadspread => img can be found in the google report 
 
 ## 3. Bonus Steps 
 
@@ -404,9 +421,53 @@ Raising alerts
 
 identifying bottleneck => the frontend but not sure because need to check the traces in order to be sure 
 
+// TO DO: 
+  - make graphs out of the raw data csv => be able to see ressource consumption of each microservices to see which one is responsible for the bottleneck 
+  - just need to redact some shit and put github link as the reference
+https://github.com/GoogleCloudPlatform/microservices-demo/tree/main/src/productcatalogservice => answer is in the readme of prductcatalog 
+
 ### Canary releases
 
-Identifying bottlenecks
+Before deploying v3 we increased the latency of product-catalog service and after trying to deploy it we can observe in canary that after processing it for around 5 min it then fails. Meaning then the primary product-catalog used for deployment remains v2.
+
+tatianagaspard10@cloudshell:~/google-cloud-project/gke-terraform (cloud-comp-lab)$ kubectl set image deployment/productcatalogservice server=europe-west12-docker.pkg.dev/cloud-comp-lab/shop/productcatalog_v3
+deployment.apps/productcatalogservice image updated
+
+
+tatianagaspard10@cloudshell:~/google-cloud-project/gke-terraform (cloud-comp-lab)$ kubectl get canaries -w
+NAME                    STATUS        WEIGHT   LASTTRANSITIONTIME
+productcatalogservice   Progressing   0        2026-12-27T16:16:34Z
+productcatalogservice   Progressing   5        2026-12-27T16:17:04Z
+productcatalogservice   Progressing   5        2026-12-27T16:17:34Z
+productcatalogservice   Progressing   5        2026-12-27T16:18:04Z
+productcatalogservice   Progressing   5        2026-12-27T16:18:34Z
+productcatalogservice   Progressing   5        2026-12-27T16:19:04Z
+productcatalogservice   Progressing   5        2026-12-27T16:19:34Z
+productcatalogservice   Progressing   5        2026-12-27T16:20:04Z
+productcatalogservice   Progressing   5        2026-12-27T16:20:34Z
+productcatalogservice   Progressing   5        2026-12-27T16:21:04Z
+productcatalogservice   Progressing   5        2026-12-27T16:21:34Z
+productcatalogservice   Progressing   5        2026-12-27T16:22:04Z
+productcatalogservice   Failed        0        2026-12-27T16:22:34Z
+
+
+
+tatianagaspard10@cloudshell:~/google-cloud-project/gke-terraform (cloud-comp-lab)$ kubectl get deployment 
+NAME                            READY   UP-TO-DATE   AVAILABLE   AGE
+adservice                       1/1     1            1           3h17m
+cartservice                     1/1     1            1           3h17m
+checkoutservice                 1/1     1            1           3h17m
+currencyservice                 1/1     1            1           3h17m
+emailservice                    1/1     1            1           3h17m
+flagger-loadtester              1/1     1            1           86m
+frontend                        1/1     1            1           3h17m
+paymentservice                  1/1     1            1           3h17m
+productcatalogservice           0/0     0            0           3h17m 
+productcatalogservice-primary   1/1     1            1           75m => primary deployment service is v2
+recommendationservice           1/1     1            1           3h17m
+redis-cart                      1/1     1            1           3h17m
+shippingservice                 1/1     1            1           3h17m
+tatianagaspard10@cloudshell:~/google-cloud-project/gke-terraform (cloud-comp-lab)$ 
 
 ### Review of recent publications 
 
