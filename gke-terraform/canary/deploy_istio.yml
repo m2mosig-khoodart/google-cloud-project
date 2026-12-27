@@ -19,6 +19,7 @@
     # add a sidecar proxy to every pod of the shop (like the tutorial's script)
     - name: Enable sidecar injection
       command: kubectl label namespace default istio-injection=enabled --overwrite
-
-    - name: Restart the shop so that the pods get their sidecar
-      command: kubectl rollout restart deployment -n default
+    # delete the pods: their deployments recreate them right away, with a sidecar
+    # (a rolling restart needs extra free space, which our cluster doesn't have)
+    - name: Recreate the shop's pods so that they get their sidecar
+      command: kubectl delete pods --all -n default
