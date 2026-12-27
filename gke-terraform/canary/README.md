@@ -26,7 +26,14 @@ docker build -t europe-west12-docker.pkg.dev/[PROJECT_ID]/shop/productcatalog_v2
 docker push europe-west12-docker.pkg.dev/[PROJECT_ID]/shop/productcatalog_v2
 ```
 
-Put this image name in the `image:` line of `canary/productcatalog-v2.yaml`.
+### Set your image in the canary file
+
+The image name is **hardcoded** in `canary/productcatalog-v2.yaml`, with our project ID.
+Open the file and change the project ID in the `image:` line to yours:
+
+```yaml
+        image: europe-west12-docker.pkg.dev/[PROJECT_ID]/shop/productcatalog_v2
+```
 
 ## 2. Deploy the canary
 
