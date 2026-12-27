@@ -35,7 +35,9 @@ spec:
             #- name: EXTRA_LATENCY
             #value: 3s
             #image: gcr.io/google-samples/microservices-demo/productcatalogservice:v0.3.4
-        image: europe-west12-docker.pkg.dev/lab2-516008/shop/productcatalog_v2
+
+        # TO DO: the project ID is hardcoded and needs to be modified 
+        image: europe-west12-docker.pkg.dev/cloud-comp-lab/shop/productcatalog_v2
         livenessProbe:
           grpc:
             port: 3550

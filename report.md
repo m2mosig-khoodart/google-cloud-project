@@ -370,6 +370,8 @@ cAdvisor (Container Advisor) provides container users an understanding of the re
 # TO DO
 You should specify the methodology you will follow for running your performance evaluation. This includes:
 
+- up to 800 clients 
+
     Defining the parameters of Locust to increase the number of clients sending requests in parallel.
     Considering creating multiple Locust instances to avoid being limited by the performance of the VM on which the load generator is running.
 
@@ -399,6 +401,10 @@ Collecting more specific metrics
 Raising alerts
 
 ### Performance evaluation
+
+identifying bottleneck => the frontend but not sure because need to check the traces in order to be sure 
+
+### Canary releases
 
 Identifying bottlenecks
 
