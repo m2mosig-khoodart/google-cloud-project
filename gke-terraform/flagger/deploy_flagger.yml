@@ -1,0 +1,24 @@
+---
+- name: deploying Flagger
+  hosts: localhost
+  connection: local
+  tasks:
+    # Flagger reads Istio's metrics from this Prometheus
+    - name: Install Istio's Prometheus
+      shell: kubectl apply -f ~/istio/samples/addons/prometheus.yaml
+
+    - name: Add the Flagger Helm repo
+      command: helm repo add flagger https://flagger.app
+
+    - name: Update the Helm repos
+      command: helm repo update
+
+    # like the article, plus meshProvider=istio (needed by current Flagger), without Slack
+    - name: Install Flagger
+      command: helm upgrade -i flagger flagger/flagger --namespace istio-system --set meshProvider=istio --set metricsServer=http://prometheus.istio-system:9090 --wait
+
+    - name: Install the load tester
+      command: helm upgrade -i flagger-loadtester flagger/loadtester --namespace default --wait
+
+    - name: Create the Canary
+      command: kubectl apply -f canary/flagger-canary.yaml
