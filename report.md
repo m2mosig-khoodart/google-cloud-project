@@ -346,6 +346,10 @@ Design and Technical Choices
 - Provisioning (main.tf): Terraform provisions a Debian 12 e2-small GCE VM (loadgen) connected to the default VPC network with a public IP (access_config), parameterized by project_id and frontend_ip.
 - Configuration (start.sh): Instead of configuring the VM manually, we pass a metadata_startup_script that automatically installs docker.io on boot and launches the pre-built Online Boutique loadgenerator:v0.10.7 container targeting FRONTEND_ADDR (USERS=10, RATE=1). Using the official Artifact Registry image avoids rebuilding the Docker image on the VM.
 
+![image](/google-cloud-project/Images/IMG3-load-generator.png)
+
+![image](/google-cloud-project/Images/IMG4-load-generator.png)
+
 ---
 ## 2. Advanced Steps
 
@@ -360,10 +364,6 @@ These metrics show how many resources a service uses, but not what it is doing. 
 
 cAdvisor (Container Advisor) provides container users an understanding of the resource usage and performance characteristics of their running containers. It is a running daemon that collects, aggregates, processes, and exports information about running containers.
 (ref: https://github.com/google/cadvisor)
-
-![image](/google-cloud-project/Images/IMG3-load-generator.png)
-
-![image](/google-cloud-project/Images/IMG4-load-generator.png)
 
 ### Performance evaluation
 
