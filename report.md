@@ -465,7 +465,7 @@ For each level, we combined the CSV files of the 4 VMs: the throughputs are adde
 
 **Throughput.** The graph below shows how many requests per second the shop processes at each level, compared to an ideal line where the throughput would grow proportionally to the number of users. Up to 200 users, the measured throughput follows the ideal line. After that, it moves away from it: at 400 users the shop processes 77 requests/s, and at 800 users only 99 requests/s, while the ideal line would give about 179. Doubling the users from 400 to 800 adds only 29% of throughput: the shop reaches its maximum, around 100 requests/s.
 
-![image](Images/1_throughut.png)
+![image](Images/1_throughput.png)
 
 
 **Response time.** Locust gives the response time as percentiles: the median (50th percentile) is the time of a typical request, and the 95th percentile means that 95% of the requests were faster than this value. The median stays around 20 ms up to 100 users, then increases to 95 ms at 200 users, 682 ms at 400 users and 3.3 s at 800 users. Users wait much longer, but the throughput barely increases: requests are waiting in queues, which is the sign of saturation.
