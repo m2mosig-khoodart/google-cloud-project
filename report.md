@@ -406,6 +406,9 @@ cAdvisor (Container Advisor) provides container users an understanding of the re
 
 ### Performance evaluation
 
+
+
+
 # TO DO
 You should specify the methodology you will follow for running your performance evaluation. This includes:
 
@@ -417,6 +420,35 @@ You should specify the methodology you will follow for running your performance 
 Your report should include graphs that present the main results you obtain, and an analysis of these results.
 
     Note that Locust allows you to collect the results of your experiments in a CSV file, for later analysis.
+
+#### The VMs
+To evaluate the performance, we ran 4 load generator VMs at the same time, outside the GKE cluster. they simulated from 20 to 800 users, in 5 levels (20, 100, 200, 400, 800), each lasting 5 minutes with a 1 minute pause between them.
+
+The VMs are created with Terraform (see "Load generator using VM" in the base steps). The instructions to run the test are in loadgen-vm/README.md.
+
+
+#### Methodology
+
+**Locust parameters.** The load generator image runs Locust with this command (last line of its Dockerfile):
+
+```text
+ENTRYPOINT locust --host="http://${FRONTEND_ADDR}" --headless -u "${USERS:-10}" -r "${RATE:-1}" 2>&1
+```
+
+We used this line to increase the number of customers. however we didnt change rate. 
+
+Locust also reads its other options from environment variables prefixed with `LOCUST_` [ref: Locust configuration]. We used two of them:
+
+- `LOCUST_RUN_TIME=5m`: each test lasts 5 minutes, then Locust stops.
+- `LOCUST_CSV=/results/users_N`: Locust saves its results (number of requests, failures, response times) in CSV files, for later analysis [ref: Locust CSV].
+
+(see start.sh file in loadgen directory)
+
+**Several Locust instances.** One VM runs one Locust process, and our VMs are small (`e2-small`). If one VM had to simulate all the users, its CPU or network could become the bottleneck, and we would measure the limits of the VM instead of the limits of the shop. We therefore ran **4 VMs in parallel** (`vm_count=4` in Terraform), all with the same levels. The total number of users is 4 × `USERS`: **20, 100, 200, 400 and 800 users**.
+
+**Configuration of the shop.** The shop runs with its default configuration: one pod per service, with the default CPU and memory requests and limits (for example, the frontend is limited to 0.2 CPU core).
+
+(until this point, we didnt add any sidecars or any replicas of services)
 
 ### Canary releases
 
