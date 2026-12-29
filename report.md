@@ -28,7 +28,7 @@ redis-cart-788fbddc7-8t562               1/1     Running   0          7m23s
 shippingservice-5454f646c8-8x5bv         1/1     Running   0          7m24s
 ```
 
-This occurs because the default Standard GKE cluster does not have enough allocatable CPU across its default nodes to satisfy the sum of CPU requests of all 12 pods.
+This happens because the default Standard GKE cluster does not have enough allocatable CPU on its nodes for the sum of the CPU requests of all 12 pods. The scheduler cannot find a node with enough free CPU for adservice, so the pod waits.
 
 ---
 
@@ -36,13 +36,17 @@ This occurs because the default Standard GKE cluster does not have enough alloca
 
 > **Question:** *In the README file, it is suggested to start a GKE cluster configured in "Autopilot" mode (as opposed to "standard" mode). Using this mode would solve the problem we just observed. Briefly explain what is this Autopilot mode and why it hides the problem.*
 
-**Answer:**  
-Autopilot does auto scaling for the needs of our cluster. Since we don't have auto pilot activated, we see that one of the containers stays in pending state, and therefore we have to manually ask for more resources. 
+**Answer:**
+In Standard mode, we choose the number and type of nodes ourselves, so the cluster has a fixed capacity. If the pods request more CPU than the nodes have, some pods stay Pending, like `adservice` here.
 
-Here is what google explains about auto pilot mode in GKE:
+In Autopilot mode, Google manages the nodes for us. It creates and sizes the nodes according to the resources that the pods request. When a new pod does not fit, Autopilot simply adds capacity, so a pod never stays Pending because of a lack of nodes. We also pay per pod (for its requests) instead of per node.
 
-“GKE Autopilot is a mode of operation in GKE in which Google manages your infrastructure configuration, including your nodes, scaling, security, and other preconfigured settings. Autopilot mode is optimized to run most production workloads, and provisions compute resources based on your Kubernetes manifests.”
-(refrence: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview )
+So Autopilot hides the problem: the application still needs this amount of resources, but the cluster grows automatically, and we no longer see that our nodes are too small.
+
+>Google describes it as follows:
+>"GKE Autopilot is a mode of operation in GKE in which Google manages your infrastructure configuration, including your nodes, scaling, security, and other preconfigured settings. Autopilot mode is optimized to run most production workloads, and provisions compute resources based on your Kubernetes manifests."
+>(reference: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview)
+
 
 ---
 
@@ -56,6 +60,8 @@ Requests is the important parameter for the scheduler. Limit just puts a limit o
 As the official Kubernetes doc explains:
 “When you specify the resource request for containers in a Pod, the kube-scheduler uses this information to decide which node to place the Pod on. When you specify a resource limit for a container, the kubelet enforces those limits so that the running container is not allowed to use more of that resource than the limit you set. The kubelet also reserves at least the request amount of that system resource specifically for that container to use.” 
 (ref: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/ )
+
+We first deleted the default loadgenerator deployment, because the load generator should run outside the cluster (see the next sections). This freed enough CPU for adservice:
 
 ```text
 khademloukimia@cloudshell:~/microservices-demo/kustomize (lab2-516008)$ kubectl delete deployment loadgenerator
@@ -80,6 +86,7 @@ shippingservice-5454f646c8-8x5bv         1/1     Running   0          40m
 **Answer:**  
 We can chose ad service and recommendation service, since these two are not critical for a shopping app. In order to change cpu request, we changed the yaml file of the services in base directory. And we need to re-apply customization as explained in the github repo of the app.
 
+We lowered their CPU requests in their YAML files in the kustomize/base directory, and applied the Kustomize configuration again, as explained in the application's repository:
 ```
 kubectl apply -k
 
@@ -130,8 +137,13 @@ What it does (taken from explanation given in git repo):
 “Exposes an HTTP server to serve the website. Does not require signup/login and generates session IDs for all users automatically.” 
 Also based on the schema, it communicates with 7 other services. 
 
-The whole frontend yaml : 
+The file contains 4 Kubernetes objects:
+- Deployment frontend: runs the frontend pods and keeps them running
+- Service frontend (ClusterIP): gives the frontend an address that is reachable **only inside** the cluster, used by other services
+- Service frontend-external (LoadBalancer): gives the frontend a **public** IP address, through an external load balancer 
+- ServiceAccount frontend: the identity the pods use inside the cluster
 
+The whole frontend yaml : 
 
 ```khademloukimia@cloudshell:~/microservices-demo/kustomize/base (lab2-516008)$ cat frontend.yaml 
 
@@ -323,13 +335,15 @@ $ kubectl describe pod frontend
 - Readiness: Checks whether the container can receive traffic.
 - Environment: Configuration values used to connect to other microservices.
 
+References: Kubernetes Services (https://kubernetes.io/docs/concepts/services-networking/service/), Service Accounts (https://kubernetes.io/docs/concepts/security/service-accounts/).
+
 ---
 
 ### Automating Infrastructure and Load Generator Deployment in GCP 
 
 #### Automating GKE Cluster Provisioning with Terraform 
 
-The idea to use Terraform for automating load generation:
+The idea is to use Terraform for automating load generation:
 We need to create a vm, then run the load generator container in it. And we want terraform to take care of the whole process for us. 
 
 To create a VM, we use the file provided by professors. 
@@ -339,12 +353,37 @@ In order to automate load injection using terraform, we use the terraform tutori
 Docker provider documentation:
 https://registry.terraform.io/providers/kreuzwerker/docker/latest/docs 
 
-To run load tests outside the GKE cluster (without consuming cluster CPU/memory), we automated the deployment of a dedicated GCE virtual machine using Terraform (External node injecting load). 
+The load generator runs in VMs that are outside the GKE cluster but in the same zone, so that the network between the load generator and the shop does not limit the results.
 
-// TO DO: VERIFY 
-Design and Technical Choices 
-- Provisioning (main.tf): Terraform provisions a Debian 12 e2-small GCE VM (loadgen) connected to the default VPC network with a public IP (access_config), parameterized by project_id and frontend_ip.
-- Configuration (start.sh): Instead of configuring the VM manually, we pass a metadata_startup_script that automatically installs docker.io on boot and launches the pre-built Online Boutique loadgenerator:v0.10.7 container targeting FRONTEND_ADDR (USERS=10, RATE=1). Using the official Artifact Registry image avoids rebuilding the Docker image on the VM.
+`loadgen-vm/main.tf` creates `vm_count` VMs with a public IP. The project, the frontend IP and the number of VMs are arguments:
+
+```bash
+terraform apply -var project_id=[PROJECT_ID] -var frontend_ip=[SHOP_IP] -var vm_count=4
+```
+
+Instead of configuring the VMs by hand or with Ansible, we give each VM a startup script (`metadata_startup_script`). Terraform fills in the frontend IP with `templatefile`:
+
+```hcl
+metadata_startup_script = templatefile("start.sh", { ip = var.frontend_ip })
+```
+
+When the VM boots, `start.sh` installs Docker and runs the official load generator image from Artifact Registry, so that the image does not need to be rebuilt on each VM:
+
+```bash
+#!/bin/bash
+apt-get update
+apt-get install -y docker.io
+docker run -d --name loadgen -e FRONTEND_ADDR=${ip} -e USERS=10 -e RATE=1 \
+  us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/loadgenerator:v0.10.7
+```
+
+For the performance evaluation, `start.sh` runs Locust several times in a row with an increasing number of users and saves the results as CSV files (see Performance evaluation).
+
+To check that a VM sends load:
+
+```bash
+gcloud compute ssh loadgen-0 --zone europe-west12-a --command "sudo docker logs --tail 30 loadgen"
+```
 
 ![image](/google-cloud-project/Images/IMG3-load-generator.png)
 
