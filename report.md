@@ -385,9 +385,9 @@ To check that a VM sends load:
 gcloud compute ssh loadgen-0 --zone europe-west12-a --command "sudo docker logs --tail 30 loadgen"
 ```
 
-![image](/google-cloud-project/Images/IMG3-load-generator.png)
+![image](Images/IMG3-load-generator.png)
 
-![image](/google-cloud-project/Images/IMG4-load-generator.png)
+![image](Images/IMG4-load-generator.png)
 
 ---
 ## 2. Advanced Steps
