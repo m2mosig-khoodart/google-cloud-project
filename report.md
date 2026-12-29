@@ -486,33 +486,74 @@ The high percentiles show how the slowest requests behave. From the 90th to the 
 
 ### Canary releases
 
-What we aim to do in this part:
-1. Deploy v1 and v2 simultaneously, with 25% of requests going to v2.
-2. Explain and demonstrate how we verified the traffic distribution.
-3. Switch completely to v2, disable v1, and ensure no application disruption.
+In this step, we implemented ceanary releases for a statelss microservice, `productcatalogservice`, which reads the product list from `products.json` and exposes a gRPC API on port `3550`. We chose `productcatalogservice` rather than `frontend` because it is stateless, requires no changes to the external `LoadBalancer`, and its updates are immediately visible on the storefront.
 
-Making a new version: 
-We choose to change frontend as we already studied it in more depth than other services. Also we can see if the change applies from the web interface. 
+#### 1. Creating v2
 
-We just change the header (it is easy, just html code). 
-Then, we need to rebuild the image of frontend, and deploy frontend again with the new version (which happens to be forntend_v4 because of some issues we lost v2 and v3)
-Going back and forth between deployment versions, we found this beautiful kubectl command “rollout” , which made it easy to change the images.
+We created v2 by modifying `src/productcatalogservice/products.json` to rename "Sunglasses" to "Watermelon Sunglasses", then built and pushed the new image (`productcatalog_v2`) to GCP Artifact Registry (`europe-west12-docker.pkg.dev/<PROJECT_ID>/shop/productcatalog_v2`).
 
-Canary release:
-We want to have ¼ of requests to the new and ¾ of requests to v1.
-First problem: istio is not being installed. It asks for too much resource, we dont have enough:
+#### 2. Co-existing v1 and v2 with a 75% / 25% Traffic Split (Istio)
+
+##### Design and Technical Choices
+Standard Kubernetes Services load-balance by pod count and at the TCP connection level, which cannot enforce an accurate 75%/25% split across persistent HTTP/2 gRPC connections between `frontend` and `productcatalogservice`. We therefore used Istio (automated in `canary/deploy_istio.yml` and `canary/deploy_canary.yml`, following the `istio-canary-gke` demo).
+
+##### Problem Encountered (Istio Resource Constraints)
+When installing Istio with its default profile, istiod and the injected istio-proxy sidecars requested too much CPU and memory for our 4 e2-medium nodes, leaving pods stuck in Pending:
+
+```text
 Events:
   Type     Reason             Age                   From                Message
   ----     ------             ----                  ----                -------
-  Normal   NotTriggerScaleUp  2m5s (x32 over 7m6s)  cluster-autoscaler  Pod didn't trigge
-r scale-up:
-  Warning  FailedScheduling   109s (x3 over 7m6s)   default-scheduler   0/4 nodes are ava
-ilable: 4 Insufficient cpu, 4 Insufficient memory. no new claims to deallocate, preemptio
-n: 0/4 nodes are available: 4 No preemption victims found for incoming pod.
+  Warning  FailedScheduling   109s (x3 over 7m6s)   default-scheduler   0/4 nodes are available: 4 Insufficient cpu, 4 Insufficient memory.
+```
 
-We need to decrease resources. After a long search, we found out about helm customization: https://istio.io/latest/docs/setup/install/helm/ 
+**Solution:** In `canary/deploy_istio.yml`, we lowered Istio's resource requests via istioctl install (pilot: 100m CPU / 512Mi RAM. global.proxy sidecars: 10m CPU / 40Mi RAM), labeled the default namespace with istio-injection=enabled, and recreated the shop pods so every pod started cleanly (2/2 Running) with an Envoy sidecar.
 
-// TO DO: insert kiali image showing the 25-75 % of loadspread => img can be found in the google report 
+##### Deployment and Verification
+Running `ansible-playbook canary/deploy_canary.yml` performed the following steps:
+1. Labeled the stable `productcatalogservice` deployment pods with `version: v1`.
+2. Applied `canary/destinationrule.yaml` to define two Istio subsets (v1 and v2).
+3. Deployed `canary/productcatalog-v2.yaml` (`productcatalogservice-v2`, labeled `version: v2`).
+4. Applied `canary/vs-split-traffic.yaml`, an Istio VirtualService routing **75%** of requests to subset v1 and **25%** to subset v2.
+
+**Traffic Split Verification:**  
+We verified the 75%/25% distribution using **Kiali's Versioned App Graph** (istioctl dashboard kiali), which showed traffic from frontend split ~75% to `productcatalogservice` (v1) and ~25% to `productcatalogservice-v2` (v2), and confirmed by refreshing the storefront (where "Watermelon Sunglasses" appeared roughly 1 out of every 4 refreshes).
+
+![Kiali 75/25 traffic split](Images/kiali-v1-v2.png)
+
+#### 3. Full Switch to v2 (Flagger)
+
+##### Design and Technical Choices
+To automate the transition from v1 to v2 without manual weight edits or service disruption, we used **Flagger** (automated in `flagger/deploy_flagger.yml` with `flagger/productcatalog-canary.yaml`), connected to Istio's Prometheus and `flagger-loadtester`.
+
+Before applying Flagger, we removed the manual Istio canary manifests (`vs-split-traffic.yaml`, `destinationrule.yaml`, `productcatalog-v2.yaml`) because Flagger creates and manages its own VirtualService, DestinationRule, and primary deployment.
+
+##### Rollout Configuration (`flagger/productcatalog-canary.yaml`)
+- Applying the Canary resource caused Flagger to create `productcatalogservice-primary` (running v1) and scale `productcatalogservice` down to 0.
+- Updating the image with `kubectl set image deployment/productcatalogservice server=europe-west12-docker.pkg.dev/<PROJECT_ID>/shop/productcatalog_v2` triggered Flagger's progressive rollout (interval: 30s, stepWeight: 5, maxWeight: 50, threshold: 10), validating two Prometheus metrics at every step under hey load:
+  - `request-success-rate` >= 99%
+  - `request-duration` <= 500ms
+
+##### Result and Zero-Downtime Guarantees
+After freeing CPU resources and re-triggering the rollout, Flagger successfully promoted v2:
+
+```text
+$ kubectl get canaries
+NAME                    STATUS      WEIGHT   LASTTRANSITIONTIME
+productcatalogservice   Succeeded   0        2026-12-27T16:13:04Z
+
+$ kubectl get pods | grep productcatalog
+productcatalogservice-primary-69f956444b-mh2zs   2/2     Running   0          2m16s
+
+$ kubectl get deployments | grep productcatalog
+productcatalogservice           0/0     0            0           3h1m
+productcatalogservice-primary   1/1     1            1           59m
+
+$ kubectl describe canary productcatalogservice | tail -n 5
+  Normal   Synced  2m16s   flagger  Copying productcatalogservice.default template spec to productcatalogservice-primary.default
+  Normal   Synced  106s    flagger  Routing all traffic to primary
+  Normal   Synced  76s     flagger  Promotion completed! Scaling down productcatalogservice.default
+```
 
 ## 3. Bonus Steps 
 
@@ -581,7 +622,47 @@ A possible solution is to increase the number of replicas of the frontend (for e
 
 ### Canary releases
 
-Before deploying v3 we increased the latency of product-catalog service and after trying to deploy it we can observe in canary that after processing it for around 5 min it then fails. Meaning then the primary product-catalog used for deployment remains v2.
+To test automated canary validation and rollback, we built a defective version v3 (`productcatalog_v3`) of `productcatalogservice` by injecting a 3-second artificial latency into each request (exceeding the 500ms request-duration limit configured in `flagger/productcatalog-canary.yaml`).
+
+#### Experiment and Results
+We deployed v3 using:
+
+```sh
+kubectl set image deployment/productcatalogservice \
+  server=europe-west12-docker.pkg.dev/cloud-comp-lab/shop/productcatalog_v3
+```
+
+Watching the Canary status (`kubectl get canaries -w`):
+
+```text
+NAME                    STATUS        WEIGHT   LASTTRANSITIONTIME
+productcatalogservice   Progressing   0        2026-12-27T16:16:34Z
+productcatalogservice   Progressing   5        2026-12-27T16:17:04Z
+productcatalogservice   Progressing   5        2026-12-27T16:17:34Z
+...
+productcatalogservice   Progressing   5        2026-12-27T16:22:04Z
+productcatalogservice   Failed        0        2026-12-27T16:22:34Z
+```
+
+And checking the deployments afterward:
+
+```text
+$ kubectl get deployment
+NAME                            READY   UP-TO-DATE   AVAILABLE   AGE
+...
+productcatalogservice           0/0     0            0           3h17m
+productcatalogservice-primary   1/1     1            1           75m
+...
+```
+
+#### Conclusion
+Flagger routed 5% of traffic to v3, detected that request-duration violated the 500ms threshold across 10 consecutive 30-second checks (~5 minutes), halted traffic progression at 5%, marked the release as Failed, shifted 100% of traffic back to `productcatalogservice-primary`, and scaled v3 down to 0/0. As a result, `productcatalogservice-primary` remained safely on `v2` without degrading the live application.
+
+### Review of recent publications 
+
+
+# THIS IS CANARY DRAFT 
+```Before deploying v3 we increased the latency of product-catalog service and after trying to deploy it we can observe in canary that after processing it for around 5 min it then fails. Meaning then the primary product-catalog used for deployment remains v2.
 
 tatianagaspard10@cloudshell:~/google-cloud-project/gke-terraform (cloud-comp-lab)$ kubectl set image deployment/productcatalogservice server=europe-west12-docker.pkg.dev/cloud-comp-lab/shop/productcatalog_v3
 deployment.apps/productcatalogservice image updated
@@ -621,6 +702,6 @@ recommendationservice           1/1     1            1           3h17m
 redis-cart                      1/1     1            1           3h17m
 shippingservice                 1/1     1            1           3h17m
 tatianagaspard10@cloudshell:~/google-cloud-project/gke-terraform (cloud-comp-lab)$ 
+```
 
-### Review of recent publications 
 
