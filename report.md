@@ -450,6 +450,41 @@ Locust also reads its other options from environment variables prefixed with `LO
 
 (until this point, we didnt add any sidecars or any replicas of services)
 
+
+#### Results
+
+For each level, we combined the CSV files of the 4 VMs: the throughputs are added, and the response times are averaged, weighted by the number of requests of each VM.
+
+| Users | Requests/s | Median | 90th perc. | 95th perc. | 98th perc. | Failures |
+|---|---|---|---|---|---|---|
+| 20 | 4.5 | 18 ms | 32 ms | 51 ms | 96 ms | 0 / 1,328 |
+| 100 | 22.4 | 22 ms | 94 ms | 272 ms | 897 ms | 1 / 6,675 |
+| 200 | 42.9 | 95 ms | 400 ms | 712 ms | 1,073 ms | 764 / 12,802 |
+| 400 | 77.0 | 682 ms | 1,100 ms | 1,300 ms | 1,600 ms | 2 / 22,988 |
+| 800 | 99.2 | 3,349 ms | 5,625 ms | 6,250 ms | 7,152 ms | 8 / 29,623 |
+
+**Throughput.** The graph below shows how many requests per second the shop processes at each level, compared to an ideal line where the throughput would grow proportionally to the number of users. Up to 200 users, the measured throughput follows the ideal line. After that, it moves away from it: at 400 users the shop processes 77 requests/s, and at 800 users only 99 requests/s, while the ideal line would give about 179. Doubling the users from 400 to 800 adds only 29% of throughput: the shop reaches its maximum, around 100 requests/s.
+
+![image](Images/1_throughut.png)
+
+
+**Response time.** Locust gives the response time as percentiles: the median (50th percentile) is the time of a typical request, and the 95th percentile means that 95% of the requests were faster than this value. The median stays around 20 ms up to 100 users, then increases to 95 ms at 200 users, 682 ms at 400 users and 3.3 s at 800 users. Users wait much longer, but the throughput barely increases: requests are waiting in queues, which is the sign of saturation.
+
+![image](Images/2_response_time.png)
+
+
+The high percentiles show how the slowest requests behave. From the 90th to the 95th percentile, the response time increases strongly. at 100 users it is multiplied by 2.9 (94 ms to 272 ms), and at 200 users by 1.8 (400 ms to 712 ms). This means that most requests are fast, but the slowest 5 to 10% already have to wait. The tail can be even worse: at 100 users, the response time is multiplied by 3.3 from the 95th to the 98th percentile (272 ms to 897 ms). At 400 and 800 users, the gap between the percentiles becomes smaller, because almost all requests are slow: the whole distribution moves up.
+
+
+**Timeline.** This graph shows the median response time of one VM during the whole test. The pink areas are the periods when Locust injects load. The white gaps are the 1-minute pauses between levels, when Locust is stopped, so there is no data. At the start of each level there is a short peak, because the new users all start in the first seconds. After that, the response time becomes stable. It stays low up to 200 users, increases progressively during the 400-user level until about 680 ms, and goes up to 4 s at 800 users, where the system is clearly saturated.
+
+![image](Images/4_timeline.png)
+
+
+**Failures.** We observe no significant failures, even when the frontend is almost saturated. The shop becomes slower, but it keeps answering the requests.
+
+
+
 ### Canary releases
 
 What we aim to do in this part:
