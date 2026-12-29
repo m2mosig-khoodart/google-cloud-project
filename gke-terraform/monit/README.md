@@ -25,7 +25,7 @@ flowchart LR
 ansible-playbook monit/deploy_monit.yml
 ```
 
-Check that all the pods are `Running`:
+Check that all the pods in monitoring namespace are `Running`:
 
 ```bash
 kubectl get pods -n monitoring
@@ -33,7 +33,7 @@ kubectl get pods -n monitoring
 
 ## Open Grafana
 
-Get the address (`EXTERNAL-IP` column):
+Get the address `EXTERNAL-IP` column (in the yml file we already set the type to loadbalancer so we dont need to patch the yaml file anymore to get external ip):
 
 ```bash
 kubectl get service monitoring-grafana -n monitoring
@@ -46,6 +46,7 @@ kubectl get secret monitoring-grafana -n monitoring -o jsonpath='{.data.admin-pa
 ```
 
 Open `http://EXTERNAL-IP` and log in with the user `admin`.
+(ref: grafana doc, add link here)
 
 ## What to look at
 
@@ -53,12 +54,3 @@ In **Dashboards**:
 
 - Pods: `Kubernetes / Compute Resources / Namespace (Pods)`, namespace `default`
 - Nodes: `Node Exporter / Nodes`
-
-In **Explore** > **Prometheus** > **Code**:
-
-| Query | Meaning |
-|---|---|
-| `redis_up` | 1 if the Redis exporter works |
-| `rate(redis_commands_processed_total[5m])` | Redis commands per second |
-| `redis_db_keys{db="db0"}` | keys stored in Redis (about one per cart) |
-| `redis_memory_used_bytes` | memory used by Redis |

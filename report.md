@@ -135,7 +135,10 @@ Output for recommendation:
 Frontend service:
 What it does (taken from explanation given in git repo):
 “Exposes an HTTP server to serve the website. Does not require signup/login and generates session IDs for all users automatically.” 
-Also based on the schema, it communicates with 7 other services. 
+Also based on the below schema, it communicates with 7 other services. 
+
+![image]
+
 
 The file contains 4 Kubernetes objects:
 - Deployment frontend: runs the frontend pods and keeps them running
@@ -143,7 +146,7 @@ The file contains 4 Kubernetes objects:
 - Service frontend-external (LoadBalancer): gives the frontend a **public** IP address, through an external load balancer 
 - ServiceAccount frontend: the identity the pods use inside the cluster
 
-The whole frontend yaml : 
+The whole frontend yaml (the comments explain what each part is): 
 
 ```khademloukimia@cloudshell:~/microservices-demo/kustomize/base (lab2-516008)$ cat frontend.yaml 
 
@@ -217,7 +220,7 @@ spec:
             value: "checkoutservice:5050"
           - name: AD_SERVICE_ADDR
             value: "adservice:9555"
-          - name: SHOPPING_ASSISTANT_SERVICE_ADDR //bro what is this one?? 
+          - name: SHOPPING_ASSISTANT_SERVICE_ADDR // what is this one?? 
             value: "shoppingassistantservice:80"
 
           # # ENV_PLATFORM: One of: local, gcp, aws, azure, onprem, alibaba
@@ -280,14 +283,8 @@ metadata:
   name: frontend
 ```
 
-What we have:
-- Deployment
-- Pod config
-- Containers
-- Health checks
-- Services 
 
-Using describe pod command, we can see information about the container of frontend service, “server”:
+Using "describe pod" command, we can see information about the container of frontend service, “server”:
 
 ```text
 $ kubectl describe pod frontend
@@ -395,31 +392,41 @@ gcloud compute ssh loadgen-0 --zone europe-west12-a --command "sudo docker logs 
 # TO DO => A VERIFIER report struct 
 ### Monitoring the application and the infrastructure
 
-Prometheus collects metrics by regularly reading them from a web page, in a specific format. Many programs do not provide their metrics in this format. An exporter is a small program that reads the metrics of a component and translates them for Prometheus. Grafana then displays them as graphs.
+Prometheus collects metrics by regularly reading them from a web page, in a specific format. Many programs do not provide their metrics in this format.
 
-Our monitoring stack uses two sources of this kind. The node exporter runs on every node and gives the resource usage of the machines, such as CPU, memory and disk. cAdvisor, which is built into the Kubernetes nodes, gives the resource usage of each container, which lets us follow each pod.
+An exporter is a small program that reads the metrics of a component and translates them for Prometheus. Grafana then displays them as graphs.
 
-These metrics show how many resources a service uses, but not what it is doing. A dedicated exporter gives more specific information. For example, a Redis exporter would show the number of commands per second handled by the database that stores the shopping carts.
 
 cAdvisor (Container Advisor) provides container users an understanding of the resource usage and performance characteristics of their running containers. It is a running daemon that collects, aggregates, processes, and exports information about running containers.
 (ref: https://github.com/google/cadvisor)
 
+The node exporter runs on every node and gives the resource usage of the machines, such as CPU, memory and disk. cAdvisor, which is built into the Kubernetes nodes, gives the resource usage of each container, which lets us follow each pod.
+
+These metrics show how many resources a service uses, but not what it is doing. A dedicated exporter gives more specific information. 
+
+(for example, a Redis exporter would show the number of commands per second handled by the database that stores the shopping carts).
+
+#### Installation and deplyment
+
+ 
+**Deployment.** Since installing kubernetes apps by hand is painful, we use "helm" to take care of installations for us. We installed the monitoring with the kube-prometheus-stack Helm chart, in a `monitoring` namespace. This chart installs Prometheus, Grafana and the node exporter, and configures Prometheus to read the cAdvisor metrics. The installation is done by our Ansible playbook `monit/deploy_monit.yml`, which is launched automatically by Terraform after the shop is deployed.
+(ref: https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack)
+
+**Opening Grafana.** We give grafana an external IP by setting its service type to load balancer (as we have seen previously, the load balancer gives the service an external ip), so that we can have access to grafana web interface.
+
+**Dashboards.** The chart comes with already configured Grafana dashboards, so we did not have to create them.
+
+(ref: https://github.com/grafana-community/helm-charts)
+
+This picture shows per pod CPU usage in Grafana:
+
+![image](Images/pod.png)
+
+(We forgot to take a screenshot of per node resource consumption, soorry! but it is installed with heml chart during cluster setup). 
+
+!! see bonus part for more specific metrics and alerts !!
+
 ### Performance evaluation
-
-
-
-
-# TO DO
-You should specify the methodology you will follow for running your performance evaluation. This includes:
-
-- up to 800 clients 
-
-    Defining the parameters of Locust to increase the number of clients sending requests in parallel.
-    Considering creating multiple Locust instances to avoid being limited by the performance of the VM on which the load generator is running.
-
-Your report should include graphs that present the main results you obtain, and an analysis of these results.
-
-    Note that Locust allows you to collect the results of your experiments in a CSV file, for later analysis.
 
 #### The VMs
 To evaluate the performance, we ran 4 load generator VMs at the same time, outside the GKE cluster. they simulated from 20 to 800 users, in 5 levels (20, 100, 200, 400, 800), each lasting 5 minutes with a 1 minute pause between them.
@@ -451,17 +458,7 @@ Locust also reads its other options from environment variables prefixed with `LO
 (until this point, we didnt add any sidecars or any replicas of services)
 
 
-#### Results
-
-For each level, we combined the CSV files of the 4 VMs: the throughputs are added, and the response times are averaged, weighted by the number of requests of each VM.
-
-| Users | Requests/s | Median | 90th perc. | 95th perc. | 98th perc. | Failures |
-|---|---|---|---|---|---|---|
-| 20 | 4.5 | 18 ms | 32 ms | 51 ms | 96 ms | 0 / 1,328 |
-| 100 | 22.4 | 22 ms | 94 ms | 272 ms | 897 ms | 1 / 6,675 |
-| 200 | 42.9 | 95 ms | 400 ms | 712 ms | 1,073 ms | 764 / 12,802 |
-| 400 | 77.0 | 682 ms | 1,100 ms | 1,300 ms | 1,600 ms | 2 / 22,988 |
-| 800 | 99.2 | 3,349 ms | 5,625 ms | 6,250 ms | 7,152 ms | 8 / 29,623 |
+#### Results 
 
 **Throughput.** The graph below shows how many requests per second the shop processes at each level, compared to an ideal line where the throughput would grow proportionally to the number of users. Up to 200 users, the measured throughput follows the ideal line. After that, it moves away from it: at 400 users the shop processes 77 requests/s, and at 800 users only 99 requests/s, while the ideal line would give about 179. Doubling the users from 400 to 800 adds only 29% of throughput: the shop reaches its maximum, around 100 requests/s.
 
@@ -473,7 +470,7 @@ For each level, we combined the CSV files of the 4 VMs: the throughputs are adde
 ![image](Images/2_response_time.png)
 
 
-The high percentiles show how the slowest requests behave. From the 90th to the 95th percentile, the response time increases strongly. at 100 users it is multiplied by 2.9 (94 ms to 272 ms), and at 200 users by 1.8 (400 ms to 712 ms). This means that most requests are fast, but the slowest 5 to 10% already have to wait. The tail can be even worse: at 100 users, the response time is multiplied by 3.3 from the 95th to the 98th percentile (272 ms to 897 ms). At 400 and 800 users, the gap between the percentiles becomes smaller, because almost all requests are slow: the whole distribution moves up.
+The high percentiles show how the slowest requests behave. From the 90th to the 95th percentile, the response time increases strongly. at 100 users it is multiplied by 2.9 (94 ms to 272 ms), and at 200 users by 1.8 (400 ms to 712 ms). This means that most requests are fast, but the slowest 5 to 10% already have to wait. The tail can be even worse. at 100 users, the response time is multiplied by 3.3 from the 95th to the 98th percentile (272 ms to 897 ms). At 400 and 800 users, the gap between the percentiles becomes smaller, because almost all requests are slow.
 
 
 **Timeline.** This graph shows the median response time of one VM during the whole test. The pink areas are the periods when Locust injects load. The white gaps are the 1-minute pauses between levels, when Locust is stopped, so there is no data. At the start of each level there is a short peak, because the new users all start in the first seconds. After that, the response time becomes stable. It stays low up to 200 users, increases progressively during the 400-user level until about 680 ms, and goes up to 4 s at 800 users, where the system is clearly saturated.
@@ -483,6 +480,8 @@ The high percentiles show how the slowest requests behave. From the 90th to the 
 
 **Failures.** We observe no significant failures, even when the frontend is almost saturated. The shop becomes slower, but it keeps answering the requests.
 
+
+!! see the bonus part for max performance and bottleneck analysis !!
 
 
 ### Canary releases
@@ -517,20 +516,68 @@ We need to decrease resources. After a long search, we found out about helm cust
 
 ## 3. Bonus Steps 
 
+
 ### Monitoring the application and the infrastructure
 
-Collecting more specific metrics
+#### Collecting more specific metrics
 
-Raising alerts
+The node exporter and cAdvisor show how many resources each service uses, but not what it is doing. For example, cAdvisor tells us how much CPU redis-cart uses, but not how many operations Redis processes. To get this information, we deployed the Redis exporter, which reads the metrics of redis-cart (the database storing the shopping carts) and gives them to Prometheus.
+(ref: https://github.com/oliver006/redis_exporter)
+
+
+
+We installed it with the prometheus-redis-exporter Helm chart, in the same Ansible playbook as the rest of the monitoring. We gave it the address of Redis (`redis://redis-cart.default:6379`) and enabled a ServiceMonitor with the label `release: monitoring`. Prometheus only reads the ServiceMonitors that have the label of its Helm release, so without this label, the Redis metrics would not be collected.
+(ref: https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-redis-exporter)
+
+[Screenshot: rate(redis_commands_processed_total[5m]) during a load test]
+
+![image](Images/redis_query.png)
+
+
+#### Raising alerts
+
+In deploy_monit file we install the charts with our added alerts file. 
+
+Alerts are basicly prometheus quesries. by making an alert we are actually telling prometheus to do this specific query and give us an "alert" whenever the query returns true. When the condition becomes true, the alert is first pending. If it stays true for 1 minute (for: 1m), it becomes firing.
+(the queries are copied from other people on stack overflow, add ref.)
+
+We also tried to send the alerts by email, but we did not manage to make it work. The alerts are still raised, and their state can be seen in Grafana.
+
+Here is an example of our highMem alert (it becomes firing when memory use is more than 40%)
+
+![image](Images/mem_at_fifty.png)
+![image](Images/mem_firing.png)
+
+
 
 ### Performance evaluation
 
-identifying bottleneck => the frontend but not sure because need to check the traces in order to be sure 
 
-// TO DO: 
-  - make graphs out of the raw data csv => be able to see ressource consumption of each microservices to see which one is responsible for the bottleneck 
-  - just need to redact some shit and put github link as the reference
-https://github.com/GoogleCloudPlatform/microservices-demo/tree/main/src/productcatalogservice => answer is in the readme of prductcatalog 
+**Maximum performance.** Following the definition of the maximum performance, we look at when adding clients stops increasing the throughput. From 200 to 400 users, the throughput is multiplied by 1.8, but the median response time is multiplied by 7 (95 ms → 682 ms). From 400 to 800 users, the throughput only increases by 29% (77 → 99 requests/s), while the median response time reaches 3.3 s. The maximum performance of the default deployment is therefore around 80–100 requests/s, reached between 200 and 400 users.
+(see the graph in performance evaluation part).
+
+
+**Bottleneck.**
+#### Bottleneck
+
+Our first idea was to look at how much CPU each service uses while the load is injected. In Grafana, we divided the CPU used by each pod by its CPU limit (the maximum CPU Kubernetes allows it to use). A value of 1 means that the pod uses all the CPU it is allowed to use: Kubernetes does not give it more, so new requests have to wait.
+
+![image](Images/bottle.png)
+
+The graph shows that the frontend is the first service to reach its limit: it is at about 0.93 during the 4th level and almost 1 during the 5th level. Other services also get close to their limit at the last level, like recommendationservice (about 0.95), but later than the frontend.
+
+However, a service using a lot of CPU is not necessarily the one making the application slow. Maybe the frontend still manages to answer, and another service makes it wait. The best way to check this would be to look at traces, but we did not have time to do it. Instead, we used the Locust CSV files, which give the response time of each page separately.
+
+each page of the shop calls different services, but all pages go through the frontend. If one backend service was the problem, only the pages that use it would be slow. But at 400 users, all pages are slow in the same way, with a median of about 650 ms: product pages (~650 ms), the cart (698 ms), the checkout (587 ms), and even /setCurrency (708 ms). So the waiting happens in the frontend, the only part shared by all pages.
+(bro this took TIME i am hating perf analysis 0-0)
+
+
+Both observations lead to the same conclusion: the frontend is the bottleneck. With its default CPU limit, it cannot handle more than about 100 requests per second, so the whole application cannot go faster.
+
+A possible solution is to increase the number of replicas of the frontend (for example with `kubectl scale deployment frontend --replicas=2`). The frontend does not store any data (the cart is stored in Redis), so several copies can run at the same time, and the Kubernetes Service shares the requests between them. However, the gain would be limited: other services, like recommendationservice, were also close to their CPU limit and would become the next bottleneck. More replicas also need more CPU on the nodes, so the cluster might need more resources. but again we didnt have time to do this part either, this project is taking so much time bro.
+
+
+
 
 ### Canary releases
 
