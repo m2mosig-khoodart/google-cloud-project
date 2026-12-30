@@ -1,13 +1,20 @@
 ---
-- name: Deploying Online Boutique
+- name: deploying Online Boutique
   hosts: localhost
   connection: local
   tasks:
-    - name: Copy custom kustomization.yaml into microservices-demo/kustomize
-      ansible.builtin.copy:
-        src: ./custom_kustomization.yaml
-        dest: ./microservices-demo/kustomize/kustomization.yaml
-        mode: "0644"
+    # tutorial: add the official component that removes the load generator
+    - name: Remove the load generator
+      shell: cd ~/google-cloud-project/gke-terraform/microservices-demo/kustomize && kustomize edit add component components/without-loadgenerator
 
-    - name: Deploy Online Boutique with Kustomize
-      ansible.builtin.command: kubectl apply -k ./microservices-demo/kustomize
+    # tutorial: deploy with Kustomize
+    - name: Deploy Online Boutique
+      shell: cd ~/google-cloud-project/gke-terraform/microservices-demo/kustomize && kubectl apply -k .
+
+    # divide by 2 the CPU requested by adservice (200m -> 100m)
+    - name: Reduce the CPU request of adservice
+      command: kubectl set resources deployment adservice --requests=cpu=100m
+
+    # divide by 2 the CPU requested by recommendationservice (100m -> 50m)
+    - name: Reduce the CPU request of recommendationservice
+      command: kubectl set resources deployment recommendationservice --requests=cpu=50m
