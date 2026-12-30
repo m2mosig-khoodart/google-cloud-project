@@ -3,6 +3,28 @@
 **Group:** Tatiana KHOODARUTH, Kimia KHAMELDOU  
 
 ---
+## Main achievements
+
+**Automation**
+- The whole deployment is automated with Terraform and Ansible: creating the GKE cluster, connecting kubectl, deploying the shop and installing the monitoring stack run with a single `terraform apply`.
+- The load generator VMs are also created automatically with Terraform. *(added)*
+
+**Base steps**
+- All base steps are done, and the questions are answered.
+- Reconfiguring the application with Kustomize: the load generator is removed from the cluster, and the CPU requests of two less critical services are halved. *(added)*
+- Deploying the load generator outside the cluster, on separate VMs. *(added)*
+
+**Advanced steps**
+- Monitoring: Prometheus and Grafana deployed in the cluster, with the node exporter and cAdvisor, and preconfigured dashboards for nodes and pods.
+- Performance evaluation: load tests from 20 to 800 users with 4 load generator VMs, and analysis of throughput, response time and failures.
+- Canary releases:
+  - deploying v1 and v2 at the same time, with 25% of the traffic going to v2 (Istio), and checking the split in Kiali *(added: Kiali)*
+  - switching completely to v2 automatically with Flagger
+
+**Bonus steps**
+- Monitoring: Redis exporter, and Prometheus alerts (CPU, memory, Redis), visible in Grafana.
+- Performance evaluation: identifying the bottleneck (the frontend).
+- Canary releases: automatic detection of a faulty version (v3 with added latency) and automatic rollback with Flagger.
 
 ### Deploying the application
 
