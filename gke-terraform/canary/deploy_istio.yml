@@ -13,6 +13,11 @@
       args:
         creates: "{{ lookup('env','HOME') }}/istio"
 
+    - name: Reduce the CPU request of all the shop services
+      command: kubectl set resources deployment --all -n default --requests=cpu=50m
+        # this is added at flagger step, because for shifting compeletely, we dont have enough cpu.
+
+
     # istiod's default requests (500m CPU, 2Gi) don't fit our nodes, so we lower them
     - name: Install Istio with istioctl 
       command: "{{ lookup('env','HOME') }}/istio/bin/istioctl install --set profile=default --set values.pilot.resources.requests.cpu=100m --set values.pilot.resources.requests.memory=512Mi --set values.global.proxy.resources.requests.cpu=10m --set values.global.proxy.resources.requests.memory=40Mi -y"

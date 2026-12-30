@@ -4,11 +4,28 @@
 
 ---
 
+### Deploying the application
+
+From the very beginning of the project, our goal was to automate the deployment as much as possible, using Terraform and Ansible. We first tried to do everything with Terraform alone, but we ran into syntax problems that we could not solve, which led us to use Ansible as well. Fortunately, the Ansible documentation is clearer, and its syntax turned out to be easier to use and to understand.
+
+#### Making the cluster creation and the shop deployment automatic
+
+**Cluster creation.** The cluster is prepared by the file `cluster_setup.tf`. Its Terraform configuration is copied from the example from the Terraform documentation of the Google provider, which we modified for our needs.
+(ref: https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/container_cluster) 
+
+**Cluster credentials.** Once the cluster is created, Ansible retrieves its credentials and connects kubectl to it (see `kube_conf.yml`). 
+
+**Deploying the shop.** The shop is deployed by the playbook `deploy_onlineshop.yml`, with Kustomize, following the Online Boutique Kustomize tutorial. (more details and explanation in base steps)
+
+These playbooks are based on the one provided by the professors in the "cloud_mpi" tutorial.
+
+**Resources.** During the project, we kept running into resource problems, because in addition to the application we had to install the monitoring stack, the Istio sidecars, and other components (for ex while moving between versions). To solve this, we increased the number of nodes to 4 and (in flagger step) reduced the CPU allocated to the services of the application.
+
+
+
 ## 1. Base Steps 
 
-### Deploying the Original Application in GKE
-
-#### Observed Behavior
+### Observed Behavior
 
 When checking pod statuses after deployment, almost all pods reached the Running state, except adservice, which remained stuck in Pending:
 
